@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Termómetro de Ventas</title>
+<meta name="theme-color" content="#0f1115">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Termómetro">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+  :root{
+    --bg:#0f1115;
+    --card:#151923;
+    --ink:#e6eaf2;
+    --muted:#9aa3b2;
+    --accent:#3ddc97;
+    --danger:#ff5d5d;
+    --brand:#4f7cff;
+    --chip:#1d2330;
+    --shadow: 0 8px 24px rgba(0,0,0,.25);
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0; font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell,
+    "Helvetica Neue", Arial; background:var(--bg); color:var(--ink); line-height:1.35;
+  }
+  .wrap{max-width:1100px; margin:0 auto; padding:16px;}
+  header.sticky{position:sticky; top:0; z-index:5; background:linear-gradient(180deg, rgba(15,17,21,.98), rgba(15,17,21,.85)); backdrop-filter:saturate(1.2) blur(6px);} 
+  .row{display:grid; gap:12px}
+  .row.cols-3{grid-template-columns: repeat(3, minmax(0,1fr));}
+  .row.cols-4{grid-template-columns: repeat(4, minmax(0,1fr));}
+  .row.cols-5{grid-template-columns: repeat(5, minmax(0,1fr));}
+  @media (max-width:900px){ .row.cols-5{grid-template-columns: repeat(2, minmax(0,1fr));} }
+  @media (max-width:720px){ .row.cols-4{grid-template-columns: repeat(2, minmax(0,1fr));} }
+  @media (max-width:560px){ .row.cols-3{grid-template-columns: 1fr 1fr;} }
+
+  .tabs{display:flex; gap:8px; margin:8px 0 16px; flex-wrap:wrap}
+  .tab{border:none; background:var(--card); color:var(--ink); padding:10px 14px; border-radius:12px; cursor:pointer; box-shadow:var(--shadow);} 
+  .tab[aria-selected="true"]{outline:2px solid var(--brand)}
+
+  .card{background:var(--card); border-radius:16px; box-shadow:var(--shadow); padding:14px}
+  .kpi{display:flex; flex-direction:column; gap:4px}
+  .kpi small{color:var(--muted)}
+  .kpi .big{font-size:20px; font-weight:700}
+  .chip{background:var(--chip); padding:8px 10px; border-radius:999px; display:inline-flex; align-items:center; gap:8px; font-weight:600}
+  .chip.good{color:var(--accent)}
+  .chip.bad{color:var(--danger)}
+
+  .inputs{display:grid; gap:12px; grid-template-columns: repeat(2, minmax(0,1fr));}
+  @media (max-width:640px){.inputs{grid-template-columns:1fr}}
+  label{display:block; font-size:13px; color:var(--muted); margin-bottom:6px}
+  input, select, textarea{width:100%; padding:12px 12px; border-radius:12px; border:1px solid #2a3142; background:#0f1220; color:var(--ink);} 
+  input[type="number"]{appearance:textfield}
+  input::placeholder{color:#6b7280}
+  .btn{background:var(--brand); color:white; border:none; padding:12px 14px; border-radius:12px; font-weight:700; cursor:pointer}
+  .btn.secondary{background:#2a3142}
+  .btn.danger{background:#c0392b}
+  .btn.ghost{background:transparent; border:1px solid #2a3142}
+  .btn:disabled{opacity:.6; cursor:not-allowed}
+  .toolbar{display:flex; gap:8px; flex-wrap:wrap}
+
+  .sales-grid{display:grid; gap:8px; grid-template-columns: 1fr 1fr 1fr;}
+  @media (max-width:820px){.sales-grid{grid-template-columns: 1fr 1fr}}
+  @media (max-width:560px){.sales-grid{grid-template-columns: 1fr}}
+  .sale-item{display:flex; align-items:center; gap:10px}
+  .sale-item b{min-width:42px; text-align:right; color:var(--muted)}
+
+  .footnote{color:var(--muted); font-size:12px}
+  .spacer{height:8px}
+  .h-row{display:flex; align-items:center; justify-content:space-between; gap:10px}
+
+  .gauge{width:200px; max-width:40vw}
+  .gauge-wrap{display:flex; align-items:center; gap:16px;}
+  .gauge .label{position:relative; top:-8px; text-align:center; font-weight:800; font-size:18px}
+
+  .hidden{display:none}
+  .right{justify-content:flex-end}
+  .mono{font-variant-numeric:tabular-nums; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;}
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="tabs" role="tablist">
+      <button id="tab-config" class="tab" role="tab" aria-selected="true">Configuración</button>
+      <button id="tab-oper" class="tab" role="tab" aria-selected="false">Operación</button>
+      <button id="tab-ventas" class="tab" role="tab" aria-selected="false">Ventas</button>
+    </div>
+
+    <header id="kpiHeader" class="sticky hidden">
+      <div class="card">
+        <div class="h-row">
+          <div class="chip">Ruta <span class="mono" id="rutaOut">–</span></div>
+          <div class="chip">Mes <span class="mono" id="mesOut" style="margin-left:6px"></span></div>
+        </div>
+        <div class="spacer"></div>
+        <div class="row cols-5">
+          <div class="card kpi">
+            <small>Hábiles</small>
+            <div class="big mono" id="kpiHabiles">–</div>
+          </div>
+          <div class="card kpi">
+            <small>Transcurrido</small>
+            <div class="big mono" id="kpiTranscurrido">–</div>
+          </div>
+          <div class="card kpi">
+            <small>Faltantes</small>
+            <div class="big mono" id="kpiFaltantes">–</div>
+          </div>
+          <div class="card kpi">
+            <small>Índice Ideal %</small>
+            <div class="big mono" id="kpiIdeal">–</div>
+          </div>
+          <div class="card kpi">
+            <small>Avance %</small>
+            <div class="gauge-wrap">
+              <svg class="gauge" viewBox="0 0 100 60" aria-label="Medidor de avance">
+                <path d="M10 50 A40 40 0 0 1 90 50" stroke="#2a3142" stroke-width="12" fill="none" stroke-linecap="round"/>
+                <path id="gaugeArc" d="M10 50 A40 40 0 0 1 90 50" stroke="var(--accent)" stroke-width="12" fill="none" stroke-linecap="round" stroke-dasharray="0 251"/>
+              </svg>
+              <div>
+                <div id="kpiAvance" class="big mono">–</div>
+                <small class="footnote">Sobre 100% continúa</small>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="spacer"></div>
+        <div class="row cols-4">
+          <div class="card kpi"><small>GAP</small><div id="kpiGAP" class="big mono">–</div></div>
+          <div class="card kpi"><small>Promedio diario real</small><div id="kpiPromReal" class="big mono">–</div></div>
+          <div class="card kpi"><small>Promedio necesario</small><div id="kpiPromNecesario" class="big mono">–</div></div>
+          <div class="card kpi"><small>Acumulado</small><div id="kpiAcumulado" class="big mono">–</div></div>
+        </div>
+        <div class="spacer"></div>
+        <div class="row cols-3">
+          <div class="card kpi"><small>Presupuesto con IVA</small><div id="kpiPresupuesto" class="big mono">–</div><small class="footnote">Sin IVA: <span id="kpiPresSinIva" class="mono">–</span></small></div>
+          <div class="card kpi"><small>Cuota diaria (con IVA)</small><div id="kpiCuota" class="big mono">–</div></div>
+          <div class="card kpi"><small>Ideal a la fecha</small><div id="kpiIdealFecha" class="big mono">–</div></div>
+        </div>
+      </div>
+    </header>
+
+    <section id="panel-config" role="tabpanel" aria-labelledby="tab-config" class="card">
+      <h2 style="margin-top:0">Configuración mensual</h2>
+      <div class="inputs">
+        <div><label for="ruta">Número de ruta</label><input id="ruta" placeholder="Ej. 17029" /></div>
+        <div><label for="presupuestoSinIVA">Presupuesto del mes (sin IVA) — Q</label><input id="presupuestoSinIVA" type="number" min="0" step="0.01" placeholder="Ej. 325000" /></div>
+        <div><label for="mes">Mes</label><select id="mes"></select></div>
+        <div><label for="anio">Año</label><select id="anio"></select></div>
+        <div><label for="diasHabiles">Días hábiles</label><input id="diasHabiles" type="number" min="1" step="1" placeholder="Ej. 25" /></div>
+        <div><label>Presupuesto con IVA (12%)</label><input id="presupuestoConIVA" type="text" disabled /></div>
+        <div><label>Cuota diaria (con IVA)</label><input id="cuotaDiaria" type="text" disabled /></div>
+      </div>
+
+      <div class="spacer"></div>
+      <div class="card">
+        <h3 style="margin:0 0 8px 0">Personalización de colores</h3>
+        <div class="inputs">
+          <div><label for="themePreset">Tema</label><select id="themePreset"></select></div><div></div>
+          <div><label for="cBg">Fondo</label><input type="color" id="cBg" value="#0f1115"></div>
+          <div><label for="cCard">Tarjeta</label><input type="color" id="cCard" value="#151923"></div>
+          <div><label for="cInk">Texto</label><input type="color" id="cInk" value="#e6eaf2"></div>
+          <div><label for="cMuted">Muted</label><input type="color" id="cMuted" value="#9aa3b2"></div>
+          <div><label for="cBrand">Primario</label><input type="color" id="cBrand" value="#4f7cff"></div>
+          <div><label for="cAccent">Acento</label><input type="color" id="cAccent" value="#3ddc97"></div>
+          <div><label for="cDanger">Peligro</label><input type="color" id="cDanger" value="#ff5d5d"></div>
+          <div><label for="cChip">Chip</label><input type="color" id="cChip" value="#1d2330"></div>
+        </div>
+        <div class="spacer"></div>
+        <div class="toolbar">
+          <button class="btn" id="applyTheme">Aplicar</button>
+          <button class="btn secondary" id="saveTheme">Guardar tema</button>
+          <button class="btn ghost" id="resetTheme">Reset</button>
+        </div>
+        <p class="footnote">El tema se guarda localmente en este dispositivo.</p>
+      </div>
+
+      <div class="spacer"></div>
+      <div class="toolbar">
+        <button class="btn" id="saveConfig">Guardar configuración</button>
+        <button class="btn secondary" id="clearConfig">Limpiar configuración</button>
+        <button class="btn ghost" id="goOper">Ir a Operación</button>
+      </div>
+      <p class="footnote">La configuración se guarda en este dispositivo usando almacenamiento local.</p>
+    </section>
+
+    <section id="panel-oper" role="tabpanel" aria-labelledby="tab-oper" class="hidden">
+      <div class="card">
+        <p style="margin:0">El encabezado superior muestra los KPIs en tiempo real. Para cargar ventas, usa la pestaña <b>Ventas</b>.</p>
+      </div>
+    </section>
+
+    <section id="panel-ventas" role="tabpanel" aria-labelledby="tab-ventas" class="hidden">
+      <div class="card">
+        <div class="h-row">
+          <h2 style="margin:0">Ventas diarias (con IVA)</h2>
+          <div class="toolbar right">
+            <button class="btn" id="saveSales">Guardar ventas</button>
+            <button class="btn secondary" id="exportJson">Exportar</button>
+            <button class="btn secondary" id="importJsonBtn">Importar</button>
+            <button class="btn danger" id="wipeAll">Borrar todo</button>
+          </div>
+        </div>
+        <div class="spacer"></div>
+        <div id="salesGrid" class="sales-grid"></div>
+        <div class="spacer"></div>
+        <div class="toolbar">
+          <label style="margin-right:6px">Día a limpiar</label>
+          <select id="daySelect" style="max-width:110px"></select>
+          <button class="btn secondary" id="clearDay">Limpiar día</button>
+        </div>
+      </div>
+
+      <div id="importArea" class="card hidden">
+        <label for="importBox">Pega aquí un JSON exportado</label>
+        <textarea id="importBox" rows="6" placeholder='{"ventas":{"1":1200.00, "2":0, ...}}'></textarea>
+        <div class="spacer"></div>
+        <div class="toolbar">
+          <button class="btn" id="applyImport">Aplicar</button>
+          <button class="btn secondary" id="cancelImport">Cancelar</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+<script>
+(function(){
+  const IVA = 0.12;
+  const $ = (id) => document.getElementById(id);
+  const root = document.documentElement;
+
+  const state = {
+    ruta:"",
+    anio: new Date().getFullYear(),
+    mes: new Date().getMonth()+1,
+    diasHabiles: 0,
+    presupuestoSinIVA: 0,
+    ventas: {}
+  };
+
+  const fmtQ = (n)=> `Q ${Number(n||0).toLocaleString('es-GT',{minimumFractionDigits:2, maximumFractionDigits:2})}`;
+  const fmtPct = (n)=> `${Number(n||0).toLocaleString('es-GT',{minimumFractionDigits:2, maximumFractionDigits:2})}%`;
+  const keyFor = (s=state)=> `${s.anio}-${String(s.mes).padStart(2,'0')}-${s.ruta||'ruta'}`;
+
+  function presupuestoConIVA(){ return Number(state.presupuestoSinIVA||0) * (1+IVA); }
+  function cuotaDiaria(){ return state.diasHabiles>0 ? presupuestoConIVA()/Number(state.diasHabiles) : 0; }
+
+  const PRESETS = {
+    "Oscuro": {bg:'#0f1115', card:'#151923', ink:'#e6eaf2', muted:'#9aa3b2', accent:'#3ddc97', danger:'#ff5d5d', brand:'#4f7cff', chip:'#1d2330'},
+    "Claro":  {bg:'#f7f7fb', card:'#ffffff', ink:'#111827', muted:'#6b7280', accent:'#10b981', danger:'#ef4444', brand:'#2563eb', chip:'#f1f5f9'},
+    "Verde":  {bg:'#0c1210', card:'#111a16', ink:'#e6fff3', muted:'#9fb0a6', accent:'#34d399', danger:'#ff5d5d', brand:'#16a34a', chip:'#0f1a15'}
+  };
+  function fillThemeSelect(){ const sel=$("themePreset"); sel.innerHTML=''; Object.keys(PRESETS).forEach(n=>{const o=document.createElement('option'); o.value=n; o.textContent=n; sel.appendChild(o);}); }
+  function setInputsFromVars(v){ $("cBg").value=toHex(v.bg); $("cCard").value=toHex(v.card); $("cInk").value=toHex(v.ink); $("cMuted").value=toHex(v.muted); $("cBrand").value=toHex(v.brand); $("cAccent").value=toHex(v.accent); $("cDanger").value=toHex(v.danger); $("cChip").value=toHex(v.chip); }
+  function toHex(c){ const ctx=document.createElement('canvas').getContext('2d'); ctx.fillStyle=c; return ctx.fillStyle.length===7?ctx.fillStyle:'#000000'; }
+  function varsFromInputs(){ return { bg:$("cBg").value, card:$("cCard").value, ink:$("cInk").value, muted:$("cMuted").value, brand:$("cBrand").value, accent:$("cAccent").value, danger:$("cDanger").value, chip:$("cChip").value }; }
+  function applyTheme(v){ root.style.setProperty('--bg', v.bg); root.style.setProperty('--card', v.card); root.style.setProperty('--ink', v.ink); root.style.setProperty('--muted', v.muted); root.style.setProperty('--brand', v.brand); root.style.setProperty('--accent', v.accent); root.style.setProperty('--danger', v.danger); root.style.setProperty('--chip', v.chip); }
+  function saveTheme(v){ localStorage.setItem('termometro:theme', JSON.stringify(v)); }
+  function loadTheme(){ const raw=localStorage.getItem('termometro:theme'); if(raw){ try{ const v=JSON.parse(raw); applyTheme(v); setInputsFromVars(v); }catch{} } else { applyTheme(PRESETS['Oscuro']); setInputsFromVars(PRESETS['Oscuro']); }}
+
+  fillThemeSelect();
+  loadTheme();
+  $("themePreset").addEventListener('change', ()=>{ const v=PRESETS[$("themePreset").value]; setInputsFromVars(v); applyTheme(v); });
+  $("applyTheme").onclick=()=>{ const v=varsFromInputs(); applyTheme(v); };
+  $("saveTheme").onclick=()=>{ const v=varsFromInputs(); applyTheme(v); saveTheme(v); alert('Tema guardado.'); };
+  $("resetTheme").onclick=()=>{ applyTheme(PRESETS['Oscuro']); setInputsFromVars(PRESETS['Oscuro']); saveTheme(PRESETS['Oscuro']); };
+
+  (function initSelectors(){
+    const meses = ["Enero","Febrero","Marzo","Abril","Mayo","Junio","Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre"];
+    meses.forEach((m,i)=>{ const o=document.createElement('option'); o.value=i+1; o.textContent=m; if(i+1===state.mes) o.selected=true; $("mes").appendChild(o); });
+    const y = new Date().getFullYear();
+    for(let a=y-3;a<=y+3;a++){ const o=document.createElement('option'); o.value=a; o.textContent=a; if(a===state.anio) o.selected=true; $("anio").appendChild(o); }
+  })();
+
+  const panels = {config:$("panel-config"), oper:$("panel-oper"), ventas:$("panel-ventas")};
+  function switchTab(name){
+    const isOper = name==='oper';
+    $("tab-config").setAttribute('aria-selected', String(name==='config'));
+    $("tab-oper").setAttribute('aria-selected', String(isOper));
+    $("tab-ventas").setAttribute('aria-selected', String(name==='ventas'));
+    panels.config.classList.toggle('hidden', name!=='config');
+    panels.oper.classList.toggle('hidden', !isOper);
+    panels.ventas.classList.toggle('hidden', name!=='ventas');
+    $("kpiHeader").classList.toggle('hidden', !isOper);
+    if(name==='ventas'){ renderSalesGrid(); }
+    if(isOper){ computeAndPaint(); }
+  }
+  $("tab-config").onclick=()=>switchTab('config');
+  $("tab-oper").onclick=()=>switchTab('oper');
+  $("tab-ventas").onclick=()=>switchTab('ventas');
+  $("goOper").onclick=()=>switchTab('oper');
+
+  function syncConfigFromInputs(){
+    state.ruta = $("ruta").value.trim();
+    state.presupuestoSinIVA = Number($("presupuestoSinIVA").value||0);
+    state.mes = Number($("mes").value);
+    state.anio = Number($("anio").value);
+    state.diasHabiles = Number($("diasHabiles").value||0);
+    $("presupuestoConIVA").value = fmtQ(presupuestoConIVA());
+    $("cuotaDiaria").value = fmtQ(cuotaDiaria());
+    $("rutaOut").textContent = state.ruta || "–";
+    $("mesOut").textContent = `${$("mes").selectedOptions[0]?.textContent||''} ${state.anio}`;
+  }
+  ["ruta","presupuestoSinIVA","mes","anio","diasHabiles"].forEach(id=>{
+    $(id).addEventListener('input', syncConfigFromInputs);
+    $(id).addEventListener('change', syncConfigFromInputs);
+  });
+
+  function saveConfig(){
+    if(!state.ruta){ alert('Ingresa el número de ruta.'); return; }
+    if(!(state.presupuestoSinIVA>0)){ alert('Ingresa un presupuesto mensual (sin IVA) mayor a 0.'); return; }
+    if(!(state.diasHabiles>=1)){ alert('Ingresa los días hábiles (≥ 1).'); return; }
+    const data = {...state};
+    localStorage.setItem(keyFor(data)+":config", JSON.stringify(data));
+    const vKey = keyFor(data)+":ventas";
+    if(!localStorage.getItem(vKey)){
+      const base = {}; for(let d=1; d<=data.diasHabiles; d++) base[String(d)] = ""; 
+      localStorage.setItem(vKey, JSON.stringify(base));
+    }
+    alert('Configuración guardada.');
+  }
+  $("saveConfig").onclick=saveConfig;
+  $("clearConfig").onclick=()=>{ ["ruta","presupuestoSinIVA","diasHabiles"].forEach(id=>$(id).value=""); syncConfigFromInputs(); };
+
+  function salesKey(){ return keyFor(state)+":ventas"; }
+  function getVentas(){ const raw = localStorage.getItem(salesKey()); if(raw){ try{ return JSON.parse(raw);}catch{} } return {}; }
+  function setVentas(v){ localStorage.setItem(salesKey(), JSON.stringify(v)); }
+
+  function renderSalesGrid(){
+    const grid = $("salesGrid"); grid.innerHTML = '';
+    const ventas = getVentas();
+    if(Object.keys(ventas).length===0 && state.diasHabiles>0){ const base={}; for(let d=1; d<=state.diasHabiles; d++) base[String(d)]=""; setVentas(base); }
+    const current = getVentas();
+    const sel = $("daySelect"); sel.innerHTML='';
+    for(let d=1; d<=state.diasHabiles; d++){ const o=document.createElement('option'); o.value=d; o.textContent=d; sel.appendChild(o); }
+    for(let d=1; d<=state.diasHabiles; d++){
+      const wrap=document.createElement('div'); wrap.className='sale-item';
+      const label=document.createElement('b'); label.textContent=String(d).padStart(2,'0');
+      const inpt=document.createElement('input'); inpt.type='number'; inpt.step='0.01'; inpt.min='0'; inpt.placeholder='Q 0.00'; inpt.value = current[String(d)]!==undefined ? current[String(d)] : '';
+      inpt.dataset.day = d;
+      inpt.oninput = () => { computeAndPaint(); };
+      wrap.appendChild(label); wrap.appendChild(inpt); grid.appendChild(wrap);
+    }
+  }
+
+  $("saveSales").onclick=()=>{
+    const inputs = Array.from($("salesGrid").querySelectorAll('input[type="number"]'));
+    const v = getVentas();
+    inputs.forEach(inp=>{ const d = String(inp.dataset.day); v[d] = inp.value!=='' ? Number(inp.value) : ""; });
+    setVentas(v); computeAndPaint(); alert('Ventas guardadas.');
+  };
+
+  $("clearDay").onclick=()=>{
+    const d = $("daySelect").value; const v = getVentas(); v[String(d)] = ""; setVentas(v); renderSalesGrid(); computeAndPaint();
+  };
+  $("wipeAll").onclick=()=>{
+    if(confirm('¿Borrar TODAS las ventas de este mes/ruta?')){ const base={}; for(let d=1; d<=state.diasHabiles; d++) base[String(d)]=""; setVentas(base); renderSalesGrid(); computeAndPaint(); }
+  };
+
+  $("exportJson").onclick=()=>{ const data = { ventas: getVentas() }; const blob = new Blob([JSON.stringify(data)], {type:'application/json'}); const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href=url; a.download=`ventas-${keyFor(state)}.json`; a.click(); URL.revokeObjectURL(url); };
+  $("importJsonBtn").onclick=()=>{ $("importArea").classList.remove('hidden'); };
+  $("cancelImport").onclick=()=>{ $("importArea").classList.add('hidden'); };
+  $("applyImport").onclick=()=>{ try{ const parsed = JSON.parse($("importBox").value||'{}'); if(parsed && parsed.ventas && typeof parsed.ventas === 'object'){ setVentas(parsed.ventas); renderSalesGrid(); computeAndPaint(); $("importArea").classList.add('hidden'); $("importBox").value=''; alert('Importado.'); } else alert('JSON inválido: falta el objeto \"ventas\"'); }catch(e){ alert('JSON inválido'); } };
+
+  function computeKPIs(){
+    const ventas = getVentas();
+    const dias = state.diasHabiles||0;
+    let transcurrido = 0; let acumulado = 0;
+    for(let d=1; d<=dias; d++){
+      const val = ventas[String(d)];
+      if(val!=="" && val!==undefined && val!==null){ transcurrido++; acumulado += Number(val||0); }
+    }
+    const faltantes = Math.max(0, dias - transcurrido);
+    const presIVA = presupuestoConIVA();
+    const avancePct = presIVA>0 ? (acumulado/presIVA)*100 : 0;
+    const idealPct = dias>0 ? (transcurrido/dias)*100 : 0;
+    const idealFecha = cuotaDiaria() * transcurrido;
+    const gap = acumulado - idealFecha;
+    const promReal = transcurrido>0 ? (acumulado/transcurrido) : 0;
+    let promNecesario = 0;
+    if(acumulado >= presIVA){ promNecesario = 0; }
+    else if(faltantes>0){ promNecesario = (presIVA - acumulado)/faltantes; }
+    else { promNecesario = (presIVA - acumulado); }
+
+    return { dias, transcurrido, faltantes, presIVA, avancePct, idealPct, idealFecha, gap, promReal, promNecesario, acumulado };
+  }
+  function paintKPIs(k){
+    $("kpiHabiles").textContent = k.dias;
+    $("kpiTranscurrido").textContent = k.transcurrido;
+    $("kpiFaltantes").textContent = k.faltantes;
+    $("kpiIdeal").textContent = fmtPct(k.idealPct);
+    $("kpiAvance").textContent = fmtPct(k.avancePct);
+    $("kpiGAP").textContent = (k.gap>=0? '+ ':'− ') + fmtQ(Math.abs(k.gap));
+    $("kpiGAP").style.color = k.gap>=0 ? 'var(--accent)' : 'var(--danger)';
+    $("kpiPromReal").textContent = fmtQ(k.promReal);
+    $("kpiPromNecesario").textContent = fmtQ(k.promNecesario);
+    $("kpiAcumulado").textContent = fmtQ(k.acumulado);
+    $("kpiPresupuesto").textContent = fmtQ(k.presIVA);
+    $("kpiPresSinIva").textContent = fmtQ(state.presupuestoSinIVA);
+    $("kpiCuota").textContent = fmtQ(cuotaDiaria());
+    $("kpiIdealFecha").textContent = fmtQ(k.idealFecha);
+
+    const maxPct = Math.min(150, Math.max(0, k.avancePct));
+    const L = 251; const used = L * Math.min(1, maxPct/100);
+    $("gaugeArc").setAttribute('stroke-dasharray', `${used} ${L-used}`);
+    $("gaugeArc").setAttribute('stroke', k.avancePct>=k.idealPct ? 'var(--accent)' : 'var(--danger)');
+  }
+  function computeAndPaint(){ syncConfigFromInputs(); paintKPIs(computeKPIs()); }
+
+  function loadConfigLatest(){
+    let bestKey = null; let bestTs = 0;
+    for(let i=0;i<localStorage.length;i++){
+      const k = localStorage.key(i);
+      if(k.endsWith(':config')){
+        try{ const obj = JSON.parse(localStorage.getItem(k)); 
+             if(obj && obj.anio){ const ts = new Date(obj.anio, obj.mes-1, 1).getTime(); 
+               if(ts>bestTs){ bestTs=ts; bestKey=k; } } }catch{}}
+    }
+    if(bestKey){
+      try{ const data = JSON.parse(localStorage.getItem(bestKey)); Object.assign(state, data); fillConfigInputs(); return true; }catch{}
+    }
+    return false;
+  }
+  function fillConfigInputs(){
+    $("ruta").value = state.ruta||"";
+    $("presupuestoSinIVA").value = state.presupuestoSinIVA||"";
+    $("mes").value = String(state.mes);
+    $("anio").value = String(state.anio);
+    $("diasHabiles").value = state.diasHabiles||"";
+    syncConfigFromInputs();
+  }
+
+  const had = loadConfigLatest();
+  fillThemeSelect();
+  if(had){ fillConfigInputs(); switchTab('oper'); } else { fillConfigInputs(); switchTab('config'); }
+
+})();
+</script>
+</body>
+</html>
